@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Prove con audio e dispositivi reali. Non fa parte dell'app. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>Prova</AssemblyName>
+    <RootNamespace>Prova</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/JSoundManager/Audio/*.cs" LinkBase="Audio" />
+    <Compile Include="../../src/JSoundManager/Core/*.cs" LinkBase="Core" />
+    <Compile Include="../Tone/Streams.cs" />
+  </ItemGroup>
+</Project>

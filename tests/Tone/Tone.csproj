@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- App di prova che riproduce un tono. Copiata in cartelle diverse fa la parte di applicazioni diverse. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>Tone</AssemblyName>
+    <RootNamespace>Tone</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup><Compile Include="..\..\src\JSoundManager\Audio\Interop.cs" /></ItemGroup>
+</Project>
