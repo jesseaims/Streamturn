@@ -11,7 +11,7 @@ from fontTools.varLib.instancer import instantiateVariableFont
 from ttfautohint import ttfautohint
 
 FAMILY = "Geist JSound"
-OUT = Path(__file__).parent.parent / "src/JSoundManager/Assets/Fonts"
+OUT = Path(__file__).parent.parent / "src/Streamturn/Assets/Fonts"
 
 for weight, style in (400, "Regular"), (500, "Medium"):
     font = instantiateVariableFont(TTFont(sys.argv[1]), {"wght": weight})

@@ -7,8 +7,8 @@
     <RootNamespace>Prova</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../src/JSoundManager/Audio/*.cs" LinkBase="Audio" />
-    <Compile Include="../../src/JSoundManager/Core/*.cs" LinkBase="Core" />
+    <Compile Include="../../src/Streamturn/Audio/*.cs" LinkBase="Audio" />
+    <Compile Include="../../src/Streamturn/Core/*.cs" LinkBase="Core" />
     <Compile Include="../Tone/Streams.cs" />
   </ItemGroup>
 </Project>

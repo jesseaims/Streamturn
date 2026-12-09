@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace JSoundManager.Audio;
+namespace Streamturn.Audio;
 
 // Flussi audio: servono solo alle prove, per riprodurre un tono e per ascoltare un'uscita.
 

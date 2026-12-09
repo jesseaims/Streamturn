@@ -3,7 +3,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using System.Windows.Automation;
-using JSoundManager.Audio;
+using Streamturn.Audio;
 using Microsoft.Win32;
 
 namespace Prova;
@@ -15,11 +15,15 @@ namespace Prova;
 internal sealed class EndToEnd(string exe, string tone, CoreAudioBackend audio, PolicyConfigRouter router, Action<string, bool> check)
 {
     private const int F8 = 0x77, F9 = 0x78, F10 = 0x79, F11 = 0x7A, Ctrl = 0x11, Alt = 0x12, Tab = 0x09, Space = 0x20, Right = 0x27;
-    private readonly string _data = Path.Combine(Path.GetTempPath(), "JSoundManager.Prova", "data");
+    private readonly string _data = Path.Combine(Path.GetTempPath(), "Streamturn.Prova", "data");
     private OutputDevice _one = null!, _two = null!;
     private string[] _defaults = [];
     private Process _app = null!;
     private readonly Dictionary<string, ToneApp> _tones = [];
+    /// <summary>Le versioni fino alla 1.1.0 si chiamavano JSound Manager: la prova di aggiornamento le pilota con questi nomi.</summary>
+    private string _title = "Streamturn", _trayTitle = "Streamturn.Tray";
+    /// <summary>Al posto di HKCU\Software\Microsoft\Windows\CurrentVersion: le prove non toccano mai la vera chiave Run.</summary>
+    private const string Reg = @"Software\Streamturn.Prova";
 
     public void Run()
     {
@@ -29,6 +33,8 @@ internal sealed class EndToEnd(string exe, string tone, CoreAudioBackend audio, 
         Console.WriteLine($"\nProve sull'EXE. 1 = {_one.Name}, 2 = {_two.Name}");
         if (Directory.Exists(_data)) Directory.Delete(_data, true);
         Directory.CreateDirectory(_data);
+        Registry.CurrentUser.DeleteSubKeyTree(Reg, false);
+        Environment.SetEnvironmentVariable("STREAMTURN_TEST_REGISTRY", Reg);
         // Le prove cercano i comandi per nome, in italiano: senza questo il primo avvio seguirebbe la lingua di Windows.
         File.WriteAllText(Path.Combine(_data, "config.json"), """{ "Apps": [], "Devices": [], "Language": "it" }""");
         _tones["A"] = new(tone, "A", 18500);
@@ -59,6 +65,148 @@ internal sealed class EndToEnd(string exe, string tone, CoreAudioBackend audio, 
             Endpoint.SetVisible(_two.Id, true);
             foreach (var t in _tones.Values) { t.Forget(router); t.Dispose(); }
             if (_app is { HasExited: false }) _app.Kill();
+            Registry.CurrentUser.DeleteSubKeyTree(Reg, false);
+        }
+        check("Uscite predefinite di Windows mai cambiate", _defaults.SequenceEqual(Defaults()));
+    }
+
+    /// <summary>
+    /// Un'installazione di JSound Manager 1.1.0 con preferenze, scorciatoie, un'app su un'altra uscita e la voce di avvio,
+    /// poi Streamturn al suo posto. La cartella dei dati e la chiave del registro sono di prova, ma i percorsi sono quelli veri.
+    /// </summary>
+    public void Upgrade(string old)
+    {
+        _one = audio.Outputs().First(d => d.IsDefault);
+        _two = audio.Outputs().First(d => d.State == OutputState.Active && d.Kind == OutputKind.Display && !d.IsDefault);
+        _defaults = Defaults();
+        Console.WriteLine($"\nAggiornamento da {Path.GetFileName(old)} {FileVersionInfo.GetVersionInfo(old).ProductVersion}. 1 = {_one.Name}, 2 = {_two.Name}");
+        var root = Path.Combine(Path.GetTempPath(), "Streamturn.Prova", "upgrade");
+        var legacy = Path.Combine(root, "JSoundManager");
+        var config = Path.Combine(legacy, "config.json");
+        if (Directory.Exists(root)) Directory.Delete(root, true);
+        Directory.CreateDirectory(legacy);
+        Registry.CurrentUser.DeleteSubKeyTree(Reg, false);
+        Environment.SetEnvironmentVariable("STREAMTURN_TEST_ROOT", root);
+        Environment.SetEnvironmentVariable("STREAMTURN_TEST_REGISTRY", Reg);
+        _tones["A"] = new(tone, "A", 18500);
+        _tones["B"] = new(tone, "B", 19500);
+        _tones["C"] = new(tone, "C", 17500);
+        Thread.Sleep(1200);
+        audio.Apply(audio.Sessions().Where(s => _tones.Values.Any(t => t.Pid == s.Pid)).Select(s => s.InstanceId).ToHashSet(), 1, false);
+        JsonObject App(string n, int? mute, int? output) => new()
+        {
+            ["Key"] = Streamturn.Core.AppIdentity.KeyOf(_tones[n].Path), ["Path"] = _tones[n].Path, ["Name"] = "Prova " + n,
+            ["MuteKey"] = mute is { } m ? new JsonObject { ["Modifiers"] = "Alt, Ctrl", ["Key"] = m } : null,
+            ["OutputKey"] = output is { } o ? new JsonObject { ["Modifiers"] = "Alt, Ctrl", ["Key"] = o } : null,
+        };
+        var devices = new JsonArray([.. audio.Outputs().Where(d => d.State == OutputState.Active)
+            .Select(d => (JsonNode)new JsonObject { ["Id"] = d.Id, ["Name"] = d.Name, ["Kind"] = d.Kind.ToString(), ["Enabled"] = d.Id == _one.Id || d.Id == _two.Id })]);
+        File.WriteAllText(config, new JsonObject { ["Apps"] = new JsonArray(App("A", F8, F9), App("B", null, F10)), ["Devices"] = devices, ["TrayExplained"] = true, ["Language"] = "it" }.ToJsonString());
+        using var other = new OtherWindow();
+        string[] Values(string key) { using var k = Registry.CurrentUser.OpenSubKey(Reg + key); return k?.GetValueNames().Order().ToArray() ?? []; }
+        object? RegValue(string key, string name) { using var k = Registry.CurrentUser.OpenSubKey(Reg + key); return k?.GetValue(name); }
+        byte[] disabled = [3, 0, 0, 0, 0x10, 0x20, 0x30, 0x40, 0x50, 0x60, 0x70, 0x01];
+        Process Start(string file, string args = "") => Process.Start(new ProcessStartInfo(file, args) { UseShellExecute = false })!;
+        try
+        {
+            Section("JSound Manager 1.1.0 con dati di prova");
+            (_title, _trayTitle) = ("JSound Manager", "JSoundManager.Tray");
+            _app = Start(old, $"--data \"{legacy}\"");
+            check("La 1.1.0 apre le sue preferenze", Wait(() => Main(), 15000) is not null && Wait(() => Find("Volume di Prova B")) is not null);
+            Thread.Sleep(900);
+            Heard("Partenza", "ABC", "");
+            Press(Out("A", _two));
+            Until(() => Status(Out("A", _two)) == "in uso");
+            Heard("1.1.0: A su 2", "BC", "A");
+            Volume("B", 40);
+            Thread.Sleep(600);
+            check($"1.1.0: B al 40% ({Level("B", _one):0.00000})", Near(Level("B", _one), 0.4));
+            Quit();
+            check("1.1.0 chiusa con «Esci»", _app.HasExited);
+            using (var run = Registry.CurrentUser.CreateSubKey(Reg + @"\Run")) run.SetValue("JSoundManager", $"\"{old}\" --tray");
+            using (var ap = Registry.CurrentUser.CreateSubKey(Reg + @"\Explorer\StartupApproved\Run")) ap.SetValue("JSoundManager", disabled, RegistryValueKind.Binary);
+            var before = File.ReadAllText(config);
+
+            Section("Streamturn al posto di JSound Manager");
+            (_title, _trayTitle) = ("Streamturn", "Streamturn.Tray");
+            _app = Start(exe);
+            check("Streamturn si apre", Wait(() => Main(), 15000) is not null);
+            Thread.Sleep(1200);
+            check("Stessa cartella dei dati, nessuna copia", Directory.GetDirectories(root).Select(Path.GetFileName).SequenceEqual(["JSoundManager"]));
+            check("App e nomi conservati", Find("Volume di Prova A") is not null && Find("Volume di Prova B") is not null);
+            Open("Scorciatoie");
+            var fields = new[] { Field("A", "Attiva o disattiva mute"), Field("A", "Cambia uscita audio"), Field("B", "Cambia uscita audio") };
+            check("Scorciatoie conservate: " + string.Join(" | ", fields), fields[0].Contains("F8") && fields[1].Contains("F9") && fields[2].Contains("F10"));
+            Back();
+            check("Uscite abilitate conservate", All(ControlType.Button).Count(e => Name(e).StartsWith("Prova A su ")) == 2);
+            check($"Volume di B conservato ({Value("B"):0})", Math.Abs(Value("B") - 40) < 1.5);
+            check("A risulta su 2", Status(Out("A", _two)) == "in uso");
+            Heard("Routing conservato", "BC", "A");
+            check($"B ancora al 40% ({Level("B", _one):0.00000})", Near(Level("B", _one), 0.4));
+            check("Avvio con Windows: una sola voce, Streamturn: " + string.Join(", ", Values(@"\Run")), Values(@"\Run").SequenceEqual(["Streamturn"]) && (string?)RegValue(@"\Run", "Streamturn") == $"\"{exe}\" --tray");
+            check("Avvio con Windows: resta disattivato come in Gestione attività", Values(@"\Explorer\StartupApproved\Run").SequenceEqual(["Streamturn"]) && ((byte[])RegValue(@"\Explorer\StartupApproved\Run", "Streamturn")!).SequenceEqual(disabled));
+            Open("Impostazioni");
+            check("L'interruttore lo mostra disattivato da Windows", Find("Avvia con Windows") is { } sw && State(sw) == ToggleState.Off && Text("Gestione attività") != "");
+            Back();
+
+            Section("Scorciatoie per singola app, muto e volume dopo l'aggiornamento");
+            other.Activate();
+            Keys.Chord(F8, Ctrl, Alt);
+            Thread.Sleep(700);
+            check($"Ctrl+Alt+F8 muta A ({Level("A", _two):0.00000})", Level("A", _two) < ToneApp.Amp * 0.02);
+            Keys.Chord(F8, Ctrl, Alt);
+            Thread.Sleep(700);
+            check($"Ctrl+Alt+F8 riattiva A ({Level("A", _two):0.00000})", Near(Level("A", _two), 1));
+            Keys.Chord(F9, Ctrl, Alt);
+            Heard("Ctrl+Alt+F9: A torna su 1", "ABC", "");
+            Keys.Chord(F10, Ctrl, Alt);
+            Heard("Ctrl+Alt+F10: B su 2, A non si muove", "AC", "B");
+            Keys.Chord(F9, Ctrl, Alt);
+            Heard("Ctrl+Alt+F9: A su 2", "C", "AB");
+            Activate();
+            Volume("A", 50);
+            Press(Find("Disattiva l'audio di Prova B")!);
+            Thread.Sleep(600);
+            check($"Dalla finestra: A al 50% ({Level("A", _two):0.00000}) e B muta ({Level("B", _two):0.00000})", Near(Level("A", _two), 0.5) && Level("B", _two) < ToneApp.Amp * 0.02);
+            Press(Find("Riattiva l'audio di Prova B")!);
+            Volume("A", 100);
+            Thread.Sleep(500);
+
+            Section("Una sola istanza fra vecchia e nuova versione");
+            var again = Start(exe);
+            check("Un secondo Streamturn si chiude", again.WaitForExit(8000) && !_app.HasExited);
+            var older = Start(old, $"--data \"{legacy}\"");
+            check("JSound Manager 1.1.0 non parte accanto a Streamturn", older.WaitForExit(8000) && !_app.HasExited);
+            var windows = AutomationElement.RootElement.FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ProcessIdProperty, _app.Id)).Cast<AutomationElement>().Count(e => Name(e) == "Streamturn");
+            check("Resta una sola finestra", windows == 1);
+            Thread.Sleep(600);
+            Quit();
+            check("Streamturn chiuso con «Esci»", _app.HasExited);
+            check("Preferenze salvate nello stesso file", File.ReadAllText(config).Contains("\"Prova A\"") && File.Exists(config + ".bak"));
+
+            Section("Migrazione ripetuta e avvio con Windows");
+            var reg = (Values(@"\Run"), RegValue(@"\Run", "Streamturn"));
+            _app = Start(exe, "--tray");
+            Thread.Sleep(3000);
+            check("Secondo avvio: voce di avvio invariata", Values(@"\Run").SequenceEqual(reg.Item1) && Equals(RegValue(@"\Run", "Streamturn"), reg.Item2) && Values(@"\Explorer\StartupApproved\Run").SequenceEqual(["Streamturn"]));
+            other.Activate();
+            Keys.Chord(F10, Ctrl, Alt);
+            Heard("--tray: le scorciatoie funzionano subito", "BC", "A");
+            var older2 = Start(old, $"--data \"{legacy}\"");
+            check("La 1.1.0 lanciata dopo apre la finestra di Streamturn", older2.WaitForExit(8000) && Wait(() => Main(), 5000) is not null);
+            Quit();
+            _app = Start(old, $"--data \"{legacy}\"");
+            (_title, _trayTitle) = ("JSound Manager", "JSoundManager.Tray");
+            Wait(() => Main(), 15000);
+            var newer = Start(exe);
+            check("Streamturn non parte accanto alla 1.1.0", newer.WaitForExit(8000) && !_app.HasExited);
+            Quit();
+        }
+        finally
+        {
+            foreach (var t in _tones.Values) { t.Forget(router); t.Dispose(); }
+            if (_app is { HasExited: false }) _app.Kill();
+            Registry.CurrentUser.DeleteSubKeyTree(Reg, false);
         }
         check("Uscite predefinite di Windows mai cambiate", _defaults.SequenceEqual(Defaults()));
     }
@@ -183,7 +331,7 @@ internal sealed class EndToEnd(string exe, string tone, CoreAudioBackend audio, 
         Heard("Ctrl+Alt+F10: A passa a 2", "B", "AC");
         check("Il fuoco resta all'altra finestra", other.IsForeground);
         Close();
-        check("Finestra chiusa, JSound ancora attivo", Until(() => Main() is null) && !_app.HasExited);
+        check("Finestra chiusa, Streamturn ancora attivo", Until(() => Main() is null) && !_app.HasExited);
         other.Activate();
         Keys.Chord(F10, Ctrl, Alt);
         Heard("Dall'area di notifica: A torna a 1", "AB", "C");
@@ -285,7 +433,7 @@ internal sealed class EndToEnd(string exe, string tone, CoreAudioBackend audio, 
         Open("Impostazioni");
         Press(Find("English"));
         var back = Wait(() => Find("Back to apps"), 6000);
-        int windows() => AutomationElement.RootElement.FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ProcessIdProperty, _app.Id)).Cast<AutomationElement>().Count(e => Name(e) == "JSound Manager");
+        int windows() => AutomationElement.RootElement.FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ProcessIdProperty, _app.Id)).Cast<AutomationElement>().Count(e => Name(e) == "Streamturn");
         check("English: la finestra si ricrea con le Impostazioni aperte", back is not null && Find("Settings") is not null && Find("Add an app") is not null && Find("Impostazioni") is null && windows() == 1);
         check("English: righe e comandi tradotti", Find("Volume of Prova A") is not null && Find("Shortcuts for Prova A") is not null && Find("Start with Windows") is not null);
         Thread.Sleep(600);
@@ -313,9 +461,7 @@ internal sealed class EndToEnd(string exe, string tone, CoreAudioBackend audio, 
 
     private void StartWithWindows()
     {
-        const string key = @"Software\Microsoft\Windows\CurrentVersion\Run";
-        string? Entry() { using var k = Registry.CurrentUser.OpenSubKey(key); return k?.GetValue("JSoundManager") as string; }
-        if (Entry() is not null) { Console.WriteLine("    voce già presente: prova saltata per non toccarla"); return; }
+        string? Entry() { using var k = Registry.CurrentUser.OpenSubKey(Reg + @"\Run"); return k?.GetValue("Streamturn") as string; }
         Open("Impostazioni");
         var t = Find("Avvia con Windows");
         if (t is null) { check("Interruttore assente. Comandi visibili: " + string.Join(", ", All(ControlType.Button).Select(Name)), false); return; }
@@ -346,7 +492,7 @@ internal sealed class EndToEnd(string exe, string tone, CoreAudioBackend audio, 
 
     private AutomationElement? Window(string title) => AutomationElement.RootElement.FindFirst(TreeScope.Children,
         new AndCondition(new PropertyCondition(AutomationElement.ProcessIdProperty, _app.Id), new PropertyCondition(AutomationElement.NameProperty, title)));
-    private AutomationElement? Main() => Window("JSound Manager");
+    private AutomationElement? Main() => Window(_title);
     private IEnumerable<AutomationElement> All(ControlType type) => Main()?.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, type)).Cast<AutomationElement>() ?? [];
     private AutomationElement? Find(string name) => Main()?.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, name));
     private AutomationElement? Out(string app, OutputDevice d) => Find($"Prova {app} su {d.Name}");
@@ -383,7 +529,7 @@ internal sealed class EndToEnd(string exe, string tone, CoreAudioBackend audio, 
     private void Quit()
     {
         nint tray = 0;
-        EnumWindows((h, _) => { GetWindowThreadProcessId(h, out int pid); var t = new System.Text.StringBuilder(60); GetWindowText(h, t, 60); if (pid == _app.Id && t.ToString() == "JSoundManager.Tray") tray = h; return true; }, 0);
+        EnumWindows((h, _) => { GetWindowThreadProcessId(h, out int pid); var t = new System.Text.StringBuilder(60); GetWindowText(h, t, 60); if (pid == _app.Id && t.ToString() == _trayTitle) tray = h; return true; }, 0);
         PostMessage(tray, 0x8001, 0, 0x7B);
         var exit = Wait(() => AutomationElement.RootElement.FindFirst(TreeScope.Descendants, new AndCondition(new PropertyCondition(AutomationElement.ProcessIdProperty, _app.Id),
             new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.MenuItem), new PropertyCondition(AutomationElement.NameProperty, "Esci"))), 5000);

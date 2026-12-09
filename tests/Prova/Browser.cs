@@ -1,18 +1,18 @@
 using System.Diagnostics;
 using System.IO;
-using JSoundManager.Audio;
-using JSoundManager.Core;
+using Streamturn.Audio;
+using Streamturn.Core;
 
 namespace Prova;
 
-/// <summary>Un browser Chromium vero, con due finestre che suonano, gestito dalla logica di JSound. Usa una copia del browser e un profilo vuoto.</summary>
+/// <summary>Un browser Chromium vero, con due finestre che suonano, gestito dalla logica di Streamturn. Usa una copia del browser e un profilo vuoto.</summary>
 internal static class Browser
 {
     public static void Run(string exe, CoreAudioBackend audio, PolicyConfigRouter router, Action<string, bool> check)
     {
         var two = audio.Outputs().First(d => d.State == OutputState.Active && d.Kind == OutputKind.Display && !d.IsDefault);
         var one = audio.Outputs().First(d => d.IsDefault);
-        var dir = Path.Combine(Path.GetTempPath(), "JSoundManager.Prova", "browser-" + Environment.ProcessId);
+        var dir = Path.Combine(Path.GetTempPath(), "Streamturn.Prova", "browser-" + Environment.ProcessId);
         Directory.CreateDirectory(dir);
         var processes = new Processes();
         double[] freqs = [18500, 19500];
@@ -27,7 +27,7 @@ internal static class Browser
         foreach (var f in freqs)
         {
             var page = Path.Combine(dir, $"tono{f}.html");
-            File.WriteAllText(page, $"<title>Tono {f}</title><p>Prova audio di JSound Manager<script>const c=new AudioContext(),o=c.createOscillator(),g=c.createGain();o.frequency.value={f};g.gain.value={ToneApp.Amp.ToString(System.Globalization.CultureInfo.InvariantCulture)};o.connect(g).connect(c.destination);o.start()</script>");
+            File.WriteAllText(page, $"<title>Tono {f}</title><p>Prova audio di Streamturn<script>const c=new AudioContext(),o=c.createOscillator(),g=c.createGain();o.frequency.value={f};g.gain.value={ToneApp.Amp.ToString(System.Globalization.CultureInfo.InvariantCulture)};o.connect(g).connect(c.destination);o.start()</script>");
             var p = Process.Start(exe, $"--user-data-dir=\"{dir}/profilo\" --no-first-run --no-default-browser-check --autoplay-policy=no-user-gesture-required --window-size=420,300 --app=\"{new Uri(page)}\"");
             root ??= p;
             Thread.Sleep(4000);
@@ -41,8 +41,8 @@ internal static class Browser
             check("Entrambe le finestre suonano nella stessa riga", v.State == AppState.Playing && Heard() == "1:[18500,19500] 2:[]");
             mixer.Route(app.Id, two.Id);
             v = Wait(3500);
-            Console.WriteLine($"    dopo il cambio: si sente {Heard()}; JSound mostra in uso {string.Join(",", v.On.Select(d => d == two.Id ? "2" : "1"))}, in attesa {v.Waiting is not null}");
-            check("JSound mostra ciò che si sente davvero", Heard() == (v.On.SequenceEqual([two.Id]) ? "1:[] 2:[18500,19500]" : "1:[18500,19500] 2:[]"));
+            Console.WriteLine($"    dopo il cambio: si sente {Heard()}; Streamturn mostra in uso {string.Join(",", v.On.Select(d => d == two.Id ? "2" : "1"))}, in attesa {v.Waiting is not null}");
+            check("Streamturn mostra ciò che si sente davvero", Heard() == (v.On.SequenceEqual([two.Id]) ? "1:[] 2:[18500,19500]" : "1:[18500,19500] 2:[]"));
             mixer.ToggleMute(app.Id);
             Thread.Sleep(500);
             check("Mute: tacciono entrambe le finestre", Heard() == "1:[] 2:[]");

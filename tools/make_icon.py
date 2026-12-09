@@ -11,7 +11,7 @@ from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "src" / "JSoundManager" / "Assets" / "jsound.ico"
+OUT = ROOT / "src" / "Streamturn" / "Assets" / "streamturn.ico"
 HEAD = (130, 2, 526, 398)  # sinistra, alto, destra, basso, in pixel di logo.jpg
 SIZES = (16, 20, 24, 32, 40, 48, 64, 128, 256)
 

@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
-using JSoundManager.Audio;
+using Streamturn.Audio;
 
 // Tone --freq 18500 --amp 0.02 [--mode wave|wasapi] [--sessions 2] [--delay 3000]
 // Comandi da standard input: pause, play, quit. Se chi l'ha avviato si chiude, si chiude anche Tone.

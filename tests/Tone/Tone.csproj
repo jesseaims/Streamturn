@@ -5,5 +5,5 @@
     <AssemblyName>Tone</AssemblyName>
     <RootNamespace>Tone</RootNamespace>
   </PropertyGroup>
-  <ItemGroup><Compile Include="..\..\src\JSoundManager\Audio\Interop.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="..\..\src\Streamturn\Audio\Interop.cs" /></ItemGroup>
 </Project>

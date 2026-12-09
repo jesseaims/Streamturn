@@ -1,13 +1,14 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
-using JSoundManager.Audio;
+using Streamturn.Audio;
 
 namespace Prova;
 
 // Prova.exe <cartella con Tone.exe>                        solo il livello audio
 // Prova.exe browser <copia di chrome.exe>                  un browser Chromium
-// Prova.exe <cartella con Tone.exe> <JSoundManager.exe>    l'app vera; prende il primo piano per circa due minuti
+// Prova.exe <cartella con Tone.exe> <Streamturn.exe>    l'app vera; prende il primo piano per circa due minuti
+// Prova.exe <cartella con Tone.exe> <Streamturn.exe> <JSoundManager.exe 1.1.0>    aggiornamento da JSound Manager
 // Due copie di Tone in cartelle diverse fanno la parte di due app. I toni sono molto bassi e sopra i 18 kHz.
 internal static class Program
 {
@@ -22,6 +23,9 @@ internal static class Program
         foreach (var d in Audio.Outputs().Where(d => d.State == OutputState.Active)) Console.WriteLine($"{(d.IsDefault ? "*" : " ")} {d.Kind,-10} {d.Name}");
         if (args.Length == 1) { Run(args[0]); Scope(args[0]); Absent(args[0]); }
         if (args.Length == 2 && args[0] == "browser") Browser.Run(Path.GetFullPath(args[1]), Audio, Router, Check);
+        else if (args.Length == 3)
+            try { new EndToEnd(Path.GetFullPath(args[1]), args[0], Audio, Router, Check).Upgrade(Path.GetFullPath(args[2])); }
+            catch (Exception ex) { Check("Interrotta: " + ex, false); }
         else if (args.Length == 2)
             try { new EndToEnd(Path.GetFullPath(args[1]), args[0], Audio, Router, Check).Run(); }
             catch (Exception ex) { Check("Interrotta: " + ex, false); }
@@ -115,7 +119,7 @@ internal static class Program
         Check("Assegnazione tolta", Router.Assigned(one.Pid) is null);
     }
 
-    /// <summary>Che cosa fa Windows, senza JSound, quando l'uscita assegnata sparisce e torna.</summary>
+    /// <summary>Che cosa fa Windows, senza Streamturn, quando l'uscita assegnata sparisce e torna.</summary>
     private static void Absent(string tone)
     {
         Console.WriteLine("\nUscita assegnata che sparisce e torna (solo Windows)");
@@ -159,7 +163,7 @@ internal sealed class ToneApp : IDisposable
     public ToneApp(string source, string name, double freq, string extra = "", bool copy = true)
     {
         (Name, Freq) = (name, freq);
-        var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "JSoundManager.Prova", name);
+        var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "Streamturn.Prova", name);
         Directory.CreateDirectory(dir);
         if (copy) foreach (var f in Directory.GetFiles(source)) File.Copy(f, System.IO.Path.Combine(dir, System.IO.Path.GetFileName(f)), true);
         _p = Process.Start(new ProcessStartInfo(Path = System.IO.Path.Combine(dir, "Tone.exe"), $"--freq {freq.ToString(CultureInfo.InvariantCulture)} --amp {Amp.ToString(CultureInfo.InvariantCulture)} {extra}") { RedirectStandardInput = true, UseShellExecute = false })!;
