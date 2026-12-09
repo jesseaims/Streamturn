@@ -28,7 +28,7 @@ public sealed class Feedback : Window
     public Feedback()
     {
         Style = Ui.Style("AppWindow");
-        (Title, WindowStyle, AllowsTransparency, Background) = ("Esito della scorciatoia", WindowStyle.None, true, Brushes.Transparent);
+        (Title, WindowStyle, AllowsTransparency, Background) = (L.T("Esito della scorciatoia", "Shortcut result"), WindowStyle.None, true, Brushes.Transparent);
         (Topmost, ShowInTaskbar, ShowActivated, Focusable, IsHitTestVisible) = (true, false, false, false, false);
         (SizeToContent, ResizeMode, WindowStartupLocation) = (SizeToContent.WidthAndHeight, ResizeMode.NoResize, WindowStartupLocation.Manual);
         RenderOptions.SetBitmapScalingMode(_icon, BitmapScalingMode.HighQuality);

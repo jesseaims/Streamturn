@@ -17,7 +17,7 @@ public sealed class AppSheet : StackPanel, ISheet
     private readonly Guid _id;
     private readonly List<ShortcutBox> _shortcuts = [];
     private readonly TextBlock _where = new() { Style = Ui.Style("Hint"), Margin = new(0, 0, 0, 12) };
-    private readonly Button _follow = new() { Content = "Segui l'uscita predefinita" };
+    private readonly Button _follow = new() { Content = L.T("Segui l'uscita predefinita", "Follow the default output") };
 
     public event Action? Changed, Removed;
 
@@ -32,13 +32,13 @@ public sealed class AppSheet : StackPanel, ISheet
             _shortcuts.Add(box);
             Children.Add(box);
         }
-        Children.Add(new TextBlock { Style = Ui.Style("Section"), Text = "Uscita", Margin = new(0, 16, 0, 4) });
+        Children.Add(new TextBlock { Style = Ui.Style("Section"), Text = L.T("Uscita", "Output"), Margin = new(0, 16, 0, 4) });
         Children.Add(_where);
         _follow.Click += (_, _) => mixer.Post(m => m.FollowDefault(id));
-        AutomationProperties.SetName(_follow, $"{name}: segui l'uscita predefinita");
+        AutomationProperties.SetName(_follow, name + L.T(": segui l'uscita predefinita", ": follow the default output"));
         Children.Add(_follow);
-        var remove = new Button { Content = "Rimuovi dall'elenco", Foreground = Ui.Brush("Negative"), Margin = new(0, 40, 0, 0) };
-        AutomationProperties.SetName(remove, $"Rimuovi {name} dall'elenco");
+        var remove = new Button { Content = L.T("Rimuovi dall'elenco", "Remove from list"), Foreground = Ui.Brush("Negative"), Margin = new(0, 40, 0, 0) };
+        AutomationProperties.SetName(remove, L.T($"Rimuovi {name} dall'elenco", $"Remove {name} from the list"));
         remove.Click += (_, _) => Removed?.Invoke();
         Children.Add(remove);
     }
@@ -50,9 +50,9 @@ public sealed class AppSheet : StackPanel, ISheet
         if (_store.Current.App(_id) is not { } entry) return;
         foreach (var b in _shortcuts) b.Show(entry);
         if (s.Apps.FirstOrDefault(a => a.Entry.Id == _id) is not { } v) return;
-        string Names(IEnumerable<string> ids) => string.Join(" e ", ids.Select(id => s.Output(id)?.Name ?? "un'uscita sconosciuta"));
-        _where.Text = v.RouteBlocked ?? (v.State == AppState.Closed ? "L'app è chiusa. Aprila per cambiarle uscita."
-            : (v.On.Count > 0 ? "Suona su " + Names(v.On) : "Prossimo suono su " + Names([v.Next ?? ""])) + (v.Assigned ? ", scelta per quest'app." : ", perché segue la predefinita di Windows."));
+        string Names(IEnumerable<string> ids) => L.Join(ids.Select(id => s.Output(id)?.Name ?? L.T("un'uscita sconosciuta", "an unknown output")));
+        _where.Text = v.RouteBlocked ?? (v.State == AppState.Closed ? L.T("L'app è chiusa. Aprila per cambiarle uscita.", "The app is closed. Open it to change its output.")
+            : (v.On.Count > 0 ? L.T("Suona su ", "Playing on ") + Names(v.On) : L.T("Prossimo suono su ", "Next sound on ") + Names([v.Next ?? ""])) + (v.Assigned ? L.T(", scelta per quest'app.", ", chosen for this app.") : L.T(", perché segue la predefinita di Windows.", ", because it follows the Windows default.")));
         _follow.Visibility = v is { Assigned: true, State: not AppState.Closed } ? Visibility.Visible : Visibility.Collapsed;
     }
 }
@@ -78,8 +78,8 @@ public sealed class ShortcutsSheet : StackPanel, ISheet
             _shown = signature;
             Children.Clear();
             _boxes.Clear();
-            Children.Add(new TextBlock { Style = Ui.Style("Hint"), Margin = new(0, 0, 0, 24), Text = apps.Count == 0 ? "Aggiungi prima un'app: qui potrai darle una combinazione per il muto e una per cambiare uscita."
-                : "Premi un campo, poi la combinazione. Funzionano anche con JSound chiuso nell'area di notifica." });
+            Children.Add(new TextBlock { Style = Ui.Style("Hint"), Margin = new(0, 0, 0, 24), Text = apps.Count == 0 ? L.T("Aggiungi prima un'app: qui potrai darle una combinazione per il muto e una per cambiare uscita.", "Add an app first: here you can give it one combination for mute and one to switch output.")
+                : L.T("Premi un campo, poi la combinazione. Funzionano anche con JSound chiuso nell'area di notifica.", "Press a field, then the key combination. Shortcuts also work with JSound closed to the system tray.") });
             foreach (var a in apps)
             {
                 var icon = new Border { Width = 24, Height = 24, Margin = new(0, 0, 12, 0) };
@@ -125,10 +125,10 @@ public sealed class CandidateList(string empty) : StackPanel
             DockPanel.SetDock(plus, Dock.Right);
             var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             texts.Children.Add(new TextBlock { Text = c.Name, FontSize = 15, FontWeight = FontWeights.Medium, LineHeight = 20, TextTrimming = TextTrimming.CharacterEllipsis });
-            texts.Children.Add(new TextBlock { Style = Ui.Style("Hint"), Text = c.Playing ? "Sta suonando" : "In silenzio" });
+            texts.Children.Add(new TextBlock { Style = Ui.Style("Hint"), Text = c.Playing ? L.T("Sta suonando", "Playing") : L.T("In silenzio", "Silent") });
             line.Children.Add(image); line.Children.Add(plus); line.Children.Add(texts);
             var b = new Button { Style = Ui.Style("Row"), Content = line, Tag = c, ToolTip = c.Path };
-            AutomationProperties.SetName(b, $"Aggiungi {c.Name}");
+            AutomationProperties.SetName(b, L.T("Aggiungi ", "Add ") + c.Name);
             AutomationProperties.SetHelpText(b, c.Path); // distingue due app con lo stesso nome
             b.Click += (_, _) => Chosen?.Invoke(c.Path);
             Children.Add(b);
@@ -139,16 +139,16 @@ public sealed class CandidateList(string empty) : StackPanel
 
 public sealed class AddSheet : StackPanel, ISheet
 {
-    private readonly CandidateList _list = new("Nessun'altra app sta usando l'audio. Avvia una riproduzione e comparirà qui.") { Margin = new(-8, 0, -8, 0) };
+    private readonly CandidateList _list = new(L.T("Nessun'altra app sta usando l'audio. Avvia una riproduzione e comparirà qui.", "No other app is using audio. Start playing something and it will appear here.")) { Margin = new(-8, 0, -8, 0) };
     public event Action<string>? Chosen;
     public event Action? Browse;
 
     public AddSheet()
     {
-        Children.Add(new TextBlock { Style = Ui.Style("Hint"), Text = "Con l'audio aperto adesso", Margin = new(0, 0, 0, 8) });
+        Children.Add(new TextBlock { Style = Ui.Style("Hint"), Text = L.T("Con l'audio aperto adesso", "With audio open right now"), Margin = new(0, 0, 0, 8) });
         Children.Add(_list);
-        Children.Add(new TextBlock { Style = Ui.Style("Hint"), Text = "Se l'app è chiusa, indica il suo eseguibile", Margin = new(0, 24, 0, 12) });
-        var browse = new Button { Content = "Scegli un eseguibile" };
+        Children.Add(new TextBlock { Style = Ui.Style("Hint"), Text = L.T("Se l'app è chiusa, indica il suo eseguibile", "If the app is closed, choose its executable"), Margin = new(0, 24, 0, 12) });
+        var browse = new Button { Content = L.T("Scegli un eseguibile", "Choose an executable") };
         browse.Click += (_, _) => Browse?.Invoke();
         Children.Add(browse);
         _list.Chosen += path => Chosen?.Invoke(path);
@@ -167,16 +167,21 @@ public sealed class SettingsSheet : StackPanel, ISheet
     private string _shown = "";
     private bool _loading;
 
+    /// <summary>«it» o «en»: la finestra va ricreata nella nuova lingua.</summary>
+    public event Action<string>? LanguageChosen;
+
     public SettingsSheet(SettingsStore store, MixerThread mixer)
     {
         (_store, _mixer) = (store, mixer);
-        Children.Add(new TextBlock { Style = Ui.Style("Section"), Text = "Uscite audio" });
-        Children.Add(new TextBlock { Style = Ui.Style("Hint"), Text = "Quelle accese compaiono accanto alle app e nel giro delle scorciatoie. In Windows non cambia nulla." });
+        Children.Add(new TextBlock { Style = Ui.Style("Section"), Text = L.T("Lingua", "Language"), Margin = new(0, 0, 0, 12) });
+        Children.Add(Languages());
+        Children.Add(new TextBlock { Style = Ui.Style("Section"), Text = L.T("Uscite audio", "Audio outputs") });
+        Children.Add(new TextBlock { Style = Ui.Style("Hint"), Text = L.T("Quelle accese compaiono accanto alle app e nel giro delle scorciatoie. In Windows non cambia nulla.", "The ones turned on appear next to your apps and in the shortcut cycle. Nothing changes in Windows.") });
         Children.Add(_devices);
-        Children.Add(new TextBlock { Style = Ui.Style("Section"), Text = "Avvio e scorciatoie", Margin = new(0, 0, 0, 8) });
-        Children.Add(Line(_start, "Avvia con Windows", _startHint));
-        Children.Add(Line(_feedback, "Mostra l'esito delle scorciatoie", new() { Style = Ui.Style("Hint"), Text = "In basso sullo schermo, per un paio di secondi" }));
-        Children.Add(new TextBlock { Style = Ui.Style("Hint"), Foreground = Ui.Brush("Muted"), Margin = new(0, 32, 0, 0), Text = $"Versione {typeof(App).Assembly.GetName().Version?.ToString(3)}. Le preferenze restano su questo PC." });
+        Children.Add(new TextBlock { Style = Ui.Style("Section"), Text = L.T("Avvio e scorciatoie", "Startup and shortcuts"), Margin = new(0, 0, 0, 8) });
+        Children.Add(Line(_start, L.T("Avvia con Windows", "Start with Windows"), _startHint));
+        Children.Add(Line(_feedback, L.T("Mostra l'esito delle scorciatoie", "Show shortcut results"), new() { Style = Ui.Style("Hint"), Text = L.T("In basso sullo schermo, per un paio di secondi", "At the bottom of the screen, for a couple of seconds") }));
+        Children.Add(new TextBlock { Style = Ui.Style("Hint"), Foreground = Ui.Brush("Muted"), Margin = new(0, 32, 0, 0), Text = L.T("Versione ", "Version ") + typeof(App).Assembly.GetName().Version?.ToString(3) + L.T(". Le preferenze restano su questo PC.", ". Your preferences stay on this PC.") });
 
         _feedback.IsChecked = store.Current.ShowFeedback;
         ShowStartup();
@@ -189,6 +194,21 @@ public sealed class SettingsSheet : StackPanel, ISheet
             ShowStartup();
             if (why is not null) _startHint.Text = why;
         });
+    }
+
+    /// <summary>Due pulsanti affiancati, ciascuno col nome della lingua in quella lingua: si riconosce anche senza leggere l'altra.</summary>
+    private Border Languages()
+    {
+        var pair = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var (code, name) in new[] { (L.Italian, "Italiano"), (L.English, "English") })
+        {
+            bool current = code == L.Code;
+            var b = new Button { Content = name, MinWidth = 96, BorderThickness = new(0), Background = current ? Ui.Brush("Pressed") : Brushes.Transparent, Foreground = Ui.Brush(current ? "Text" : "Secondary") };
+            if (current) AutomationProperties.SetItemStatus(b, L.T("Selezionata", "Selected"));
+            b.Click += (_, _) => { if (code != L.Code) LanguageChosen?.Invoke(code); };
+            pair.Children.Add(b);
+        }
+        return new Border { Child = pair, HorizontalAlignment = HorizontalAlignment.Left, Padding = new(2), Margin = new(0, 0, 0, 32), CornerRadius = new(10), Background = Ui.Brush("Card"), BorderBrush = Ui.Brush("Hairline"), BorderThickness = new(1) };
     }
 
     private static void Switched(CheckBox c, Action<bool> f) { c.Checked += (_, _) => f(true); c.Unchecked += (_, _) => f(false); }
@@ -215,7 +235,7 @@ public sealed class SettingsSheet : StackPanel, ISheet
         _loading = true;
         _start.IsChecked = state == StartupState.On;
         _loading = false;
-        _startHint.Text = state == StartupState.Blocked ? "Disattivato da Gestione attività di Windows. Accendilo per riattivarlo." : "Parte nell'area di notifica, senza aprire la finestra";
+        _startHint.Text = state == StartupState.Blocked ? L.T("Disattivato da Gestione attività di Windows. Accendilo per riattivarlo.", "Disabled in Windows Task Manager. Turn it on to enable it again.") : L.T("Parte nell'area di notifica, senza aprire la finestra", "Starts in the system tray, without opening the window");
     }
 
     public void Update(Snapshot s)
@@ -229,7 +249,7 @@ public sealed class SettingsSheet : StackPanel, ISheet
         {
             var id = o.Id;
             var toggle = new CheckBox { IsChecked = _store.Current.Devices.FirstOrDefault(d => d.Id == id)?.Enabled ?? o.Enabled, Tag = id };
-            AutomationProperties.SetName(toggle, $"Mostra {o.Name}");
+            AutomationProperties.SetName(toggle, L.T("Mostra ", "Show ") + o.Name);
             Switched(toggle, on =>
             {
                 _store.Update(x => x with { Devices = [.. x.Devices.Select(d => d.Id == id ? d with { Enabled = on } : d)] });
@@ -238,19 +258,20 @@ public sealed class SettingsSheet : StackPanel, ISheet
             Button? forget = null;
             if (!o.Available)
             {
-                forget = new() { Content = "Dimentica", FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new(12, 0, 0, 0), ToolTip = "Se la ricolleghi, ricompare" };
-                AutomationProperties.SetName(forget, $"Dimentica {o.Name}");
+                forget = new() { Content = L.T("Dimentica", "Forget"), FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new(12, 0, 0, 0), ToolTip = L.T("Se la ricolleghi, ricompare", "It comes back if you reconnect it") };
+                AutomationProperties.SetName(forget, L.T("Dimentica ", "Forget ") + o.Name);
                 forget.Click += (_, _) => { _store.Update(x => x with { Devices = [.. x.Devices.Where(d => d.Id != id)] }); _mixer.Refresh(); };
             }
             var state = o.State switch
             {
-                OutputState.Active => o.IsDefault ? "Predefinita di Windows" : null, OutputState.Disabled => "Disattivata in Windows", OutputState.Unplugged => "Scollegata", _ => "Non presente",
+                OutputState.Active => o.IsDefault ? L.T("Predefinita di Windows", "Windows default") : null, OutputState.Disabled => L.T("Disattivata in Windows", "Disabled in Windows"),
+                OutputState.Unplugged => L.T("Scollegata", "Unplugged"), _ => L.T("Non presente", "Not present"),
             };
             var icon = Ui.OutputIcon(o);
             (icon.Margin, icon.Opacity) = (new(0, 0, o.Badge > 0 ? 12 : 20, 0), o.Available ? 1 : 0.5);
             _devices.Children.Add(Line(toggle, o.Name, state is null ? null : new() { Style = Ui.Style("Hint"), Text = state }, icon, forget));
             if (id == focused) toggle.Focus();
         }
-        if (s.Outputs.Count == 0) _devices.Children.Add(new TextBlock { Style = Ui.Style("Hint"), Text = "Windows non rileva nessuna uscita audio" });
+        if (s.Outputs.Count == 0) _devices.Children.Add(new TextBlock { Style = Ui.Style("Hint"), Text = L.T("Windows non rileva nessuna uscita audio", "Windows does not detect any audio output") });
     }
 }

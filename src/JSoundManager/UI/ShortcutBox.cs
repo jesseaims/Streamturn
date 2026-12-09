@@ -38,8 +38,8 @@ public sealed class ShortcutBox : StackPanel
         Children.Add(line);
         Children.Add(_note);
         AutomationProperties.SetLiveSetting(_note, AutomationLiveSetting.Polite);
-        AutomationProperties.SetName(_clear, $"Rimuovi la scorciatoia «{label}» di {appName}");
-        _clear.ToolTip = "Rimuovi la scorciatoia";
+        AutomationProperties.SetName(_clear, L.T($"Rimuovi la scorciatoia «{label}» di {appName}", $"Remove the “{label}” shortcut for {appName}"));
+        _clear.ToolTip = L.T("Rimuovi la scorciatoia", "Remove shortcut");
         _field.Click += (_, _) => { if (!_recording) Record(); };
         _field.LostKeyboardFocus += (_, _) => Stop();
         Unloaded += (_, _) => Stop();
@@ -54,11 +54,11 @@ public sealed class ShortcutBox : StackPanel
     {
         if (_recording) return;
         var key = Hotkeys.Get(entry, _action);
-        _field.Content = key is { } k ? Ui.Keycaps(k.ToString()) : new TextBlock { Text = "Assegna una combinazione", Margin = new(4, 0, 0, 0) };
+        _field.Content = key is { } k ? Ui.Keycaps(k.ToString()) : new TextBlock { Text = L.T("Assegna una combinazione", "Assign a key combination"), Margin = new(4, 0, 0, 0) };
         _field.Foreground = Ui.Brush(key is null ? "Muted" : "Text");
         _clear.Visibility = key is null ? Visibility.Hidden : Visibility.Visible;
         Note(_refused ?? _hotkeys.Problem(_app, _action), true);
-        AutomationProperties.SetName(_field, $"{_name}: {key?.ToString() ?? "nessuna scorciatoia"}");
+        AutomationProperties.SetName(_field, $"{_name}: {key?.ToString() ?? L.T("nessuna scorciatoia", "no shortcut")}");
     }
 
     private void Record()
@@ -66,10 +66,10 @@ public sealed class ShortcutBox : StackPanel
         _recording = true;
         _refused = null;
         _hotkeys.Suspend(); // altrimenti le combinazioni già in uso agirebbero invece di arrivare qui
-        _field.Content = new TextBlock { Text = "Premi la combinazione", Margin = new(4, 0, 0, 0) };
+        _field.Content = new TextBlock { Text = L.T("Premi la combinazione", "Press the key combination"), Margin = new(4, 0, 0, 0) };
         _field.Foreground = Ui.Brush("Text");
         _field.BorderBrush = Ui.Brush("Text");
-        Note("Esc per annullare", false);
+        Note(L.T("Esc per annullare", "Esc to cancel"), false);
         _hook = SetWindowsHookEx(13, _proc, GetModuleHandle(null), 0);
     }
 

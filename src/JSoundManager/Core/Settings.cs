@@ -47,6 +47,8 @@ public sealed record Settings
     /// <summary>Riquadro sullo schermo quando si usa una scorciatoia.</summary>
     public bool ShowFeedback { get; init; } = true;
     public bool TrayExplained { get; init; }
+    /// <summary>«it» o «en». Assente nei file delle versioni precedenti, che restano in italiano.</summary>
+    public string? Language { get; init; }
 
     public AppEntry? App(Guid id) => Apps.FirstOrDefault(a => a.Id == id);
     public Settings With(Guid id, Func<AppEntry, AppEntry> change) => this with { Apps = [.. Apps.Select(a => a.Id == id ? change(a) : a)] };
@@ -72,7 +74,12 @@ public sealed class SettingsStore : IDisposable
 
     public Settings Current => _current;
     /// <summary>Problema da riferire all'utente: file illeggibile o salvataggio non riuscito.</summary>
-    public string? Problem { get; private set; }
+    public string? Problem => _damaged ? L.T("Il file delle preferenze era danneggiato. Ne è stata conservata una copia.", "The preferences file was damaged. A copy of it has been kept.")
+        : _saveError is { } e ? L.T("Impossibile salvare le preferenze: ", "Could not save preferences: ") + e : null;
+    private bool _damaged;
+    private string? _saveError;
+    /// <summary>Non c'era nessun file delle preferenze: è il primo avvio.</summary>
+    public bool Fresh { get; private set; }
 
     public SettingsStore(string folder)
     {
@@ -105,12 +112,12 @@ public sealed class SettingsStore : IDisposable
                 var temp = _file + ".tmp";
                 using (var f = new FileStream(temp, FileMode.Create)) { JsonSerializer.Serialize(f, s, Json); f.Flush(true); }
                 if (File.Exists(_file)) File.Replace(temp, _file, _file + ".bak"); else File.Move(temp, _file);
-                Problem = null;
+                _saveError = null;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 lock (_gate) _dirty = true;
-                Problem = "Impossibile salvare le preferenze: " + ex.Message;
+                _saveError = ex.Message;
             }
         }
     }
@@ -128,10 +135,11 @@ public sealed class SettingsStore : IDisposable
             }
             catch (Exception ex) when (ex is JsonException or NotSupportedException)
             {
-                Problem = "Il file delle preferenze era danneggiato. Ne è stata conservata una copia.";
+                _damaged = true;
                 if (file == _file) try { File.Copy(file, $"{_file}.danneggiato", true); File.Delete(file); } catch (IOException) { }
             }
         }
+        Fresh = !_damaged && !File.Exists(_file + ".bak");
         return new();
     }
 

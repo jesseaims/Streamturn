@@ -6,16 +6,26 @@ App per Windows 10 e 11 (x64) che controlla l'audio delle singole applicazioni: 
 
 *Schermata con app e uscite di esempio.*
 
+*The app is also available in English: [how to switch](#lingua--language).*
+
 ## Avvio
 
 1. Scarica [**JSoundManager.exe**](https://github.com/jesseaims/JSoundManager/releases/latest/download/JSoundManager.exe), circa 63 MB. Non c'è nulla da installare e non servono privilegi di amministratore.
 2. Spostalo in una cartella tutta sua, per esempio `%LOCALAPPDATA%\Programs\JSoundManager`, e aprilo da lì. L'EXE non ha una firma digitale: al primo avvio SmartScreen può mostrare un avviso. Premi **Ulteriori informazioni**, controlla che il nome sia `JSoundManager.exe`, poi **Esegui comunque**.
 
-L'app è stata provata su Windows 11. Su Windows 10 dovrebbe funzionare, ma [non è ancora stata provata](#non-provate). L'interfaccia è in italiano.
+L'app è stata provata su Windows 11. Su Windows 10 dovrebbe funzionare, ma [non è ancora stata provata](#non-provate).
 
 **Aggiornare.** JSound non si collega a Internet, quindi non controlla se esiste una versione nuova. Le trovi nelle [release](https://github.com/jesseaims/JSoundManager/releases): scegli **Esci** dal menu dell'icona e sostituisci il file. Le preferenze restano.
 
 **Disinstallare.** Per ogni app che hai spostato scegli prima **Segui l'uscita predefinita**. Spegni «Avvia con Windows», scegli **Esci**, poi elimina l'EXE e le cartelle `%LOCALAPPDATA%\JSoundManager` e `%TEMP%\.net\JSoundManager`.
+
+## Lingua / Language
+
+L'interfaccia è in italiano e in inglese. Per cambiarla apri **Impostazioni** (`Ctrl+,`) e premi **Italiano** o **English** in cima: vale subito, senza riavviare e senza toccare app, uscite o scorciatoie.
+
+Al primissimo avvio l'app segue la lingua di Windows: italiano se Windows è in italiano, altrimenti inglese. Chi aggiorna dalla 1.0 resta in italiano finché non sceglie. I nomi delle app e delle uscite restano quelli dati da Windows e dai programmi.
+
+**In English:** open **Impostazioni** (Settings, `Ctrl+,`) and press **English** at the top. It applies right away, without restarting. Apps, outputs and shortcuts are not changed.
 
 ## Uso
 
@@ -77,12 +87,13 @@ Cuffie USB (predefinite) e un monitor via HDMI/DisplayPort. Le app di prova emet
 - Uscita disattivata da Windows durante la riproduzione e poi riattivata; uscita esclusa; una sola uscita disponibile.
 - Conflitti di scorciatoie, interni e con un altro programma; preferenze conservate dopo l'uscita; voce di avvio automatico creata e tolta.
 - Uso da tastiera e finestra larga 420 px.
+- Passaggio all'inglese e ritorno all'italiano dalle Impostazioni: la finestra si ricrea nello stesso punto, con i comandi tradotti, e la scelta resta salvata.
 - Otto minuti con la finestra aperta: memoria stabile intorno a 160 MB, circa l'1% di un core, nessuna connessione di rete.
 - Una copia del browser Helium (Chromium, 10 processi) con due finestre che suonano. L'Helium normale, aperto nello stesso momento, non è cambiato.
 
 ### Simulate
 
-39 test automatici con un Windows finto: percorsi che cambiano con gli aggiornamenti, app WebView2, routing non supportato o ignorato da Windows, uscita che sparisce a metà cambio, file delle preferenze danneggiato.
+44 test automatici con un Windows finto: percorsi che cambiano con gli aggiornamenti, app WebView2, routing non supportato o ignorato da Windows, uscita che sparisce a metà cambio, file delle preferenze danneggiato, lingua al primo avvio e per chi aggiorna, messaggi e nomi dei tasti in inglese.
 
 ### Non provate
 

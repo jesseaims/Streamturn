@@ -34,7 +34,7 @@ public static class Startup
             approved?.DeleteValue(Name, false);
             return null;
         }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or SecurityException or IOException) { return "Windows non ha permesso la modifica: " + ex.Message; }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or SecurityException or IOException) { return L.T("Windows non ha permesso la modifica: ", "Windows did not allow the change: ") + ex.Message; }
     }
 
     /// <summary>Se l'EXE è stato spostato, la voce esistente va aggiornata. Non ne crea una nuova.</summary>

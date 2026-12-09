@@ -60,7 +60,7 @@ public sealed class Rack : StackPanel
         {
             var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             texts.Children.Add(new TextBlock { Text = Ui.Short(o.Id, all), FontWeight = FontWeights.Medium, LineHeight = 18, MaxHeight = 36, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis });
-            if (o.IsDefault) texts.Children.Add(new TextBlock { Text = "Predefinita di Windows", FontSize = 12, LineHeight = 16, Foreground = Ui.Brush("Muted") });
+            if (o.IsDefault) texts.Children.Add(new TextBlock { Text = L.T("Predefinita di Windows", "Windows default"), FontSize = 12, LineHeight = 16, Foreground = Ui.Brush("Muted") });
             var icon = Ui.OutputIcon(o);
             icon.Margin = new(0, 0, o.Badge > 0 ? 12 : 20, 0);
             TextElement.SetForeground(icon, Ui.Brush("Secondary"));
@@ -198,12 +198,12 @@ public sealed class OutputButton : Button
 
     public void Describe(AppView v, OutputView o)
     {
-        (Mark, var status) = v.On.Contains(o.Id) ? (OutputMark.InUse, "in uso") : v.Switching == o.Id ? (OutputMark.Switching, "cambio in corso")
-            : v.Waiting == o.Id ? (OutputMark.Waiting, "assegnata, in attesa") : v.Next == o.Id ? (OutputMark.Next, "prevista per il prossimo suono") : (OutputMark.None, "");
+        (Mark, var status) = v.On.Contains(o.Id) ? (OutputMark.InUse, L.T("in uso", "in use")) : v.Switching == o.Id ? (OutputMark.Switching, L.T("cambio in corso", "switching"))
+            : v.Waiting == o.Id ? (OutputMark.Waiting, L.T("assegnata, in attesa", "assigned, waiting")) : v.Next == o.Id ? (OutputMark.Next, L.T("prevista per il prossimo suono", "expected for the next sound")) : (OutputMark.None, "");
         IsEnabled = v.State != AppState.Closed && v.RouteBlocked is null;
-        ToolTip = o.Name + (status.Length > 0 ? $"\n{char.ToUpper(status[0])}{status[1..]}" : "") + (o.IsDefault ? "\nPredefinita di Windows" : "")
-            + (v.RouteBlocked is { } why ? "\n" + why : v.State == AppState.Closed ? $"\n{v.Entry.Name} è chiusa" : "");
-        AutomationProperties.SetName(this, $"{v.Entry.Name} su {o.Name}");
+        ToolTip = o.Name + (status.Length > 0 ? $"\n{char.ToUpper(status[0])}{status[1..]}" : "") + (o.IsDefault ? "\n" + L.T("Predefinita di Windows", "Windows default") : "")
+            + (v.RouteBlocked is { } why ? "\n" + why : v.State == AppState.Closed ? "\n" + v.Entry.Name + L.T(" è chiusa", " is closed") : "");
+        AutomationProperties.SetName(this, v.Entry.Name + L.T(" su ", " on ") + o.Name);
         AutomationProperties.SetItemStatus(this, status);
     }
 }

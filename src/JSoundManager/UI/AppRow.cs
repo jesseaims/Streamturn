@@ -103,7 +103,7 @@ public sealed class AppRow : Panel
     public void Update(AppView v, Snapshot all, IReadOnlyList<OutputView> outputs, Desk desk)
     {
         (_view, _all, _outputs, _desk) = (v, all, outputs, desk);
-        string Name(string? id) => all.Output(id)?.Name ?? "Un'uscita sconosciuta";
+        string Name(string? id) => all.Output(id)?.Name ?? L.T("Un'uscita sconosciuta", "An unknown output");
         string Short(string? id) => Ui.Short(id, all.Outputs);
         var a = v.Entry;
         Set(_name, a.Name);
@@ -111,37 +111,38 @@ public sealed class AppRow : Panel
 
         Set(_where, v switch
         {
-            { Switching: { } to } => $"Passa a {Short(to)}…",
-            { State: AppState.Closed } => "Chiusa",
-            { State: AppState.NoSession } => "Aperta, non ha ancora suonato",
+            { Switching: { } to } => L.T("Passa a ", "Switching to ") + Short(to) + "…",
+            { State: AppState.Closed } => L.T("Chiusa", "Closed"),
+            { State: AppState.NoSession } => L.T("Aperta, non ha ancora suonato", "Open, has not played yet"),
             { State: AppState.Silent, Next: { } next } when desk.Mode != DeskMode.Rack => // altrimenti lo dice il cavo
-                 $"In silenzio su {Short(next)}",
-            { State: AppState.Silent } => "In silenzio",
-            { Muted: true } when desk.Mode == DeskMode.Rack => "In muto",
-            { Muted: true } => "In muto su " + string.Join(" e ", v.On.Select(Short)),
-            _ => string.Join(" e ", v.On.Select(Short)),
+                 L.T("In silenzio su ", "Silent on ") + Short(next),
+            { State: AppState.Silent } => L.T("In silenzio", "Silent"),
+            { Muted: true } when desk.Mode == DeskMode.Rack => L.T("In muto", "Muted"),
+            { Muted: true } => L.T("In muto su ", "Muted on ") + L.Join(v.On.Select(Short)),
+            _ => L.Join(v.On.Select(Short)),
         });
         _where.Foreground = Ui.Brush(v is { State: AppState.Playing } ? "Secondary" : "Muted");
 
         var note = _notice
-            ?? (v.Waiting is { } w ? $"Assegnata a {Name(w)}, ma l'audio in corso non si è spostato. Cambierà alla prossima riproduzione, se l'app non ha un'uscita fissa nelle sue impostazioni." : null)
-            ?? (v.Missing is { } m && v.State != AppState.Closed ? $"{Name(m)} non è disponibile. L'app ci tornerà quando la ricolleghi." : null)
-            ?? (v.Uneven ? $"{v.Sessions} sessioni con volumi diversi: il cursore le allinea" : null);
+            ?? (v.Waiting is { } w ? L.T($"Assegnata a {Name(w)}, ma l'audio in corso non si è spostato. Cambierà alla prossima riproduzione, se l'app non ha un'uscita fissa nelle sue impostazioni.",
+                $"Assigned to {Name(w)}, but the current audio has not moved. It will switch the next time the app plays, unless the app sets a fixed output in its own settings.") : null)
+            ?? (v.Missing is { } m && v.State != AppState.Closed ? Name(m) + L.T(" non è disponibile. L'app ci tornerà quando la ricolleghi.", " is not available. The app will go back to it when you reconnect it.") : null)
+            ?? (v.Uneven ? v.Sessions + L.T(" sessioni con volumi diversi: il cursore le allinea", " sessions with different volumes: the slider evens them out") : null);
         bool refused = (_hotkeys.Problem(_id, HotkeyAction.Mute) ?? _hotkeys.Problem(_id, HotkeyAction.Output)) is not null, broken = refused && note is null;
-        if (broken) note = "Una scorciatoia non funziona: premi la tastiera per vedere perché";
+        if (broken) note = L.T("Una scorciatoia non funziona: premi la tastiera per vedere perché", "A shortcut is not working: press the keyboard to see why");
         Set(_note, note ?? "");
         _note.Foreground = Ui.Brush(_notice is not null || broken ? "Negative" : "Secondary");
         _note.Visibility = note is null ? Visibility.Collapsed : Visibility.Visible;
 
         ShowOutputs(v);
 
-        var unusable = v.State == AppState.Closed ? $"{a.Name} è chiusa" : $"{a.Name} non ha ancora suonato";
+        var unusable = a.Name + (v.State == AppState.Closed ? L.T(" è chiusa", " is closed") : L.T(" non ha ancora suonato", " has not played yet"));
         _mute.IsEnabled = _volume.IsEnabled = v.HasSession;
         if (_mute.Tag as bool? != v.Muted) (_mute.Content, _mute.Tag) = (new Glyph(v.Muted ? "Mute" : "Volume"), v.Muted);
         _mute.Foreground = Ui.Brush(!v.HasSession ? "Cable" : v.Muted ? "Text" : "Secondary");
-        _mute.ToolTip = v.HasSession ? (v.Muted ? "Riattiva l'audio" : "Disattiva l'audio") + (a.MuteKey is { } k ? $" ({k})" : "") : unusable;
-        AutomationProperties.SetName(_mute, $"{(v.Muted ? "Riattiva" : "Disattiva")} l'audio di {a.Name}");
-        AutomationProperties.SetName(_volume, $"Volume di {a.Name}");
+        _mute.ToolTip = v.HasSession ? (v.Muted ? L.T("Riattiva l'audio", "Unmute") : L.T("Disattiva l'audio", "Mute")) + (a.MuteKey is { } k ? $" ({k})" : "") : unusable;
+        AutomationProperties.SetName(_mute, v.Muted ? L.T($"Riattiva l'audio di {a.Name}", $"Unmute {a.Name}") : L.T($"Disattiva l'audio di {a.Name}", $"Mute {a.Name}"));
+        AutomationProperties.SetName(_volume, L.T("Volume di ", "Volume of ") + a.Name);
         _volume.Foreground = Ui.Brush(v is { HasSession: true, Muted: false } ? "Text" : "Cable");
         // Mentre si trascina, i valori di ritorno sono già vecchi.
         if (Environment.TickCount64 - _touched > 600)
@@ -157,10 +158,10 @@ public sealed class AppRow : Panel
 
         bool assigned = a.MuteKey is not null || a.OutputKey is not null;
         _keys.Foreground = Ui.Brush(refused ? "Negative" : assigned ? "Text" : "Muted");
-        _keys.ToolTip = assigned ? $"Scorciatoie\nMute: {a.MuteKey?.ToString() ?? "nessuna"}\nCambia uscita: {a.OutputKey?.ToString() ?? "nessuna"}" : "Imposta le scorciatoie";
-        AutomationProperties.SetName(_keys, $"Scorciatoie di {a.Name}");
-        _head.ToolTip = $"Opzioni di {a.Name}";
-        AutomationProperties.SetName(_head, $"Scorciatoie e opzioni di {a.Name}");
+        _keys.ToolTip = assigned ? L.T("Scorciatoie\nMute: ", "Shortcuts\nMute: ") + (a.MuteKey?.ToString() ?? L.T("nessuna", "none")) + L.T("\nCambia uscita: ", "\nSwitch output: ") + (a.OutputKey?.ToString() ?? L.T("nessuna", "none")) : L.T("Imposta le scorciatoie", "Set shortcuts");
+        AutomationProperties.SetName(_keys, L.T("Scorciatoie di ", "Shortcuts for ") + a.Name);
+        _head.ToolTip = L.T("Opzioni di ", "Options for ") + a.Name;
+        AutomationProperties.SetName(_head, L.T("Scorciatoie e opzioni di ", "Shortcuts and options for ") + a.Name);
         InvalidateMeasure();
     }
 

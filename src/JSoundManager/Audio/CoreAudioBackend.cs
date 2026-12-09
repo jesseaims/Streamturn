@@ -126,7 +126,7 @@ public sealed class CoreAudioBackend : IAudioBackend, IDisposable
 
     private static (string, OutputKind) Describe(IMMDevice d)
     {
-        string name = "Uscita audio";
+        string name = Core.L.T("Uscita audio", "Audio output");
         var kind = OutputKind.Other;
         if (d.OpenPropertyStore(0, out var store) != 0) return (name, kind);
         try

@@ -14,7 +14,7 @@ public sealed record Hotkey(Mod Modifiers, int Key)
         var parts = new List<string>();
         if (Modifiers.HasFlag(Mod.Ctrl)) parts.Add("Ctrl");
         if (Modifiers.HasFlag(Mod.Alt)) parts.Add("Alt");
-        if (Modifiers.HasFlag(Mod.Shift)) parts.Add("Maiusc");
+        if (Modifiers.HasFlag(Mod.Shift)) parts.Add(L.T("Maiusc", "Shift"));
         if (Modifiers.HasFlag(Mod.Win)) parts.Add("Win");
         parts.Add(KeyName(Key));
         return string.Join(" + ", parts);
@@ -24,7 +24,7 @@ public sealed record Hotkey(Mod Modifiers, int Key)
     public string? Invalid()
     {
         bool alone = Key is >= 0x70 and <= 0x87 or 0x13 or 0x91 or >= 0xA6 and <= 0xB7; // F1–F24, Pausa, Bloc Scorr, tasti multimediali
-        return alone || (Modifiers & (Mod.Ctrl | Mod.Alt | Mod.Win)) != 0 ? null : "Aggiungi Ctrl, Alt o Win, oppure usa un tasto funzione";
+        return alone || (Modifiers & (Mod.Ctrl | Mod.Alt | Mod.Win)) != 0 ? null : L.T("Aggiungi Ctrl, Alt o Win, oppure usa un tasto funzione", "Add Ctrl, Alt or Win, or use a function key");
     }
 
     public static bool IsModifier(int key) => key is 0x10 or 0x11 or 0x12 or 0x5B or 0x5C or >= 0xA0 and <= 0xA5;
@@ -36,16 +36,16 @@ public sealed record Hotkey(Mod Modifiers, int Key)
             case >= 0x70 and <= 0x87: return "F" + (key - 0x6F);
             case >= 0x60 and <= 0x69: return "Num " + (key - 0x60);
             case 0x6A: return "Num *"; case 0x6B: return "Num +"; case 0x6D: return "Num -"; case 0x6E: return "Num ."; case 0x6F: return "Num /";
-            case 0x13: return "Pausa"; case 0x91: return "Bloc Scorr"; case 0x20: return "Spazio"; case 0x0D: return "Invio"; case 0x09: return "Tab";
-            case 0x21: return "Pag su"; case 0x22: return "Pag giù"; case 0x23: return "Fine"; case 0x24: return "Inizio"; case 0x2D: return "Ins"; case 0x2E: return "Canc";
+            case 0x13: return L.T("Pausa", "Pause"); case 0x91: return L.T("Bloc Scorr", "Scroll Lock"); case 0x20: return L.T("Spazio", "Space"); case 0x0D: return L.T("Invio", "Enter"); case 0x09: return "Tab";
+            case 0x21: return L.T("Pag su", "Page Up"); case 0x22: return L.T("Pag giù", "Page Down"); case 0x23: return L.T("Fine", "End"); case 0x24: return L.T("Inizio", "Home"); case 0x2D: return "Ins"; case 0x2E: return L.T("Canc", "Del");
             case 0x25: return "←"; case 0x26: return "↑"; case 0x27: return "→"; case 0x28: return "↓";
-            case 0xAD: return "Muto"; case 0xAE: return "Volume giù"; case 0xAF: return "Volume su";
-            case 0xB0: return "Brano successivo"; case 0xB1: return "Brano precedente"; case 0xB2: return "Stop"; case 0xB3: return "Play/Pausa";
+            case 0xAD: return L.T("Muto", "Mute"); case 0xAE: return L.T("Volume giù", "Volume Down"); case 0xAF: return L.T("Volume su", "Volume Up");
+            case 0xB0: return L.T("Brano successivo", "Next Track"); case 0xB1: return L.T("Brano precedente", "Previous Track"); case 0xB2: return "Stop"; case 0xB3: return L.T("Play/Pausa", "Play/Pause");
         }
         uint c = MapVirtualKey((uint)key, 2) & 0x7FFFFFFF;
         if (c > 32) return char.ToUpperInvariant((char)c).ToString();
         var name = new StringBuilder(40);
-        return GetKeyNameText((int)(MapVirtualKey((uint)key, 0) << 16), name, name.Capacity) > 0 ? name.ToString() : $"Tasto {key}";
+        return GetKeyNameText((int)(MapVirtualKey((uint)key, 0) << 16), name, name.Capacity) > 0 ? name.ToString() : L.T("Tasto ", "Key ") + key;
     }
 
     [DllImport("user32.dll", EntryPoint = "MapVirtualKeyW")] private static extern uint MapVirtualKey(uint code, uint type);
@@ -101,7 +101,7 @@ public sealed class Hotkeys(SettingsStore store, IHotkeyRegistrar windows)
             foreach (var a in store.Current.Apps)
                 foreach (var other in Enum.GetValues<HotkeyAction>())
                     if (why is null && Get(a, other) == key && (a.Id, other) != (app, action))
-                        why = $"Già usata per «{Label(other)}»" + (a.Id == app ? "" : $" di {a.Name}");
+                        why = L.T($"Già usata per «{Label(other)}»", $"Already used for “{Label(other)}”") + (a.Id == app ? "" : L.T(" di ", " in ") + a.Name);
             if (why is null)
             {
                 // Si prova davvero, con le altre sospese, prima di salvare.
@@ -116,13 +116,13 @@ public sealed class Hotkeys(SettingsStore store, IHotkeyRegistrar windows)
 
     public void OnPressed(int id) { if (_active.TryGetValue(id, out var h)) Pressed?.Invoke(h.App, h.Action); }
 
-    public static string Label(HotkeyAction action) => action == HotkeyAction.Mute ? "Attiva o disattiva mute" : "Cambia uscita audio";
+    public static string Label(HotkeyAction action) => action == HotkeyAction.Mute ? L.T("Attiva o disattiva mute", "Mute or unmute") : L.T("Cambia uscita audio", "Switch audio output");
 
     private string? TryRegister(Guid app, HotkeyAction action, Hotkey key)
     {
         int id = _next = _next % 0xBFFF + 1; // intervallo riservato alle applicazioni
         int error = windows.Register(id, key);
         if (error == 0) { _active[id] = (app, action, key); return null; }
-        return error == 1409 ? $"{key} è già usata da Windows o da un altro programma" : $"Windows non accetta {key} (errore {error})";
+        return error == 1409 ? key + L.T(" è già usata da Windows o da un altro programma", " is already used by Windows or another program") : L.T($"Windows non accetta {key} (errore {error})", $"Windows does not accept {key} (error {error})");
     }
 }

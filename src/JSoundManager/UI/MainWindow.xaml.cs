@@ -28,7 +28,7 @@ public partial class MainWindow : Window
     {
         (_store, _mixer, _hotkeys) = (store, mixer, hotkeys);
         InitializeComponent();
-        EmptyList.Content = _suggestions = new CandidateList("Nessuna app sta usando l'audio. Avvia una riproduzione e comparirà qui.");
+        EmptyList.Content = _suggestions = new CandidateList(L.T("Nessuna app sta usando l'audio. Avvia una riproduzione e comparirà qui.", "No app is using audio. Start playing something and it will appear here."));
         _suggestions.Chosen += Add;
         IsVisibleChanged += (_, _) => { Watch(); if (IsVisible) Render(); };
         Activated += (_, _) => (_sheet as SettingsSheet)?.ShowStartup(); // può cambiare da Gestione attività
@@ -138,20 +138,30 @@ public partial class MainWindow : Window
         sheet.Chosen += path => { CloseSheet(); Add(path); };
         sheet.Browse += () =>
         {
-            var d = new OpenFileDialog { Title = "Scegli l'eseguibile dell'app", Filter = "Programmi (*.exe)|*.exe", CheckFileExists = true };
+            var d = new OpenFileDialog { Title = L.T("Scegli l'eseguibile dell'app", "Choose the app's executable"), Filter = L.T("Programmi", "Programs") + " (*.exe)|*.exe", CheckFileExists = true };
             if (d.ShowDialog(this) == true) { CloseSheet(); Add(d.FileName); }
         };
-        Open("Aggiungi un'app", sheet, () => AddButton.Focus());
+        Open(Tx.AddAnApp, sheet, () => AddButton.Focus());
     }
 
     private void OnKeys(object sender, RoutedEventArgs e)
     {
         var sheet = new ShortcutsSheet(_hotkeys, _store);
         sheet.Changed += Render;
-        Open("Scorciatoie", sheet, () => KeysButton.Focus());
+        Open(Tx.Shortcuts, sheet, () => KeysButton.Focus());
     }
 
-    private void OnSettings(object sender, RoutedEventArgs e) => Open("Impostazioni", new SettingsSheet(_store, _mixer), () => SettingsButton.Focus());
+    /// <summary>La lingua scelta nelle Impostazioni: l'app ricrea la finestra.</summary>
+    public event Action<string>? LanguageChosen;
+
+    private void OnSettings(object sender, RoutedEventArgs e) => OpenSettings();
+
+    public void OpenSettings()
+    {
+        var sheet = new SettingsSheet(_store, _mixer);
+        sheet.LanguageChosen += code => LanguageChosen?.Invoke(code);
+        Open(Tx.Settings, sheet, () => SettingsButton.Focus());
+    }
 
     private void Open(string title, ISheet sheet, Action back)
     {
@@ -190,7 +200,7 @@ public partial class MainWindow : Window
         var entry = AppEntry.From(path);
         if (_store.Current.Apps.FirstOrDefault(a => a.Key == entry.Key) is { } existing)
         {
-            if (_rows.TryGetValue(existing.Id, out var row)) { row.Notify(new(existing.Id, NoticeKind.Problem, "È già nell'elenco", false, HotkeyAction.Mute)); row.BringIntoView(); }
+            if (_rows.TryGetValue(existing.Id, out var row)) { row.Notify(new(existing.Id, NoticeKind.Problem, L.T("È già nell'elenco", "It is already in the list"), false, HotkeyAction.Mute)); row.BringIntoView(); }
             return;
         }
         _store.Update(s => s with { Apps = [.. s.Apps, entry] });

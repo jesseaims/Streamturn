@@ -53,7 +53,7 @@ public static class Ui
     public static string Short(string? id, IEnumerable<OutputView> all)
     {
         var known = all.Where(o => o.Available || o.Id == id).ToList();
-        if (known.Find(o => o.Id == id) is not { } output) return "un'uscita sconosciuta";
+        if (known.Find(o => o.Id == id) is not { } output) return L.T("un'uscita sconosciuta", "an unknown output");
         return Parts(output).FirstOrDefault(part => known.Count(o => Parts(o).Contains(part)) == 1) ?? output.Name;
 
         // Di un monitor conta il modello, che sta prima della parentesi. Delle altre uscite il prodotto, che sta dentro.

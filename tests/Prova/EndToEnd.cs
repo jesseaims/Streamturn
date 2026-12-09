@@ -29,6 +29,8 @@ internal sealed class EndToEnd(string exe, string tone, CoreAudioBackend audio, 
         Console.WriteLine($"\nProve sull'EXE. 1 = {_one.Name}, 2 = {_two.Name}");
         if (Directory.Exists(_data)) Directory.Delete(_data, true);
         Directory.CreateDirectory(_data);
+        // Le prove cercano i comandi per nome, in italiano: senza questo il primo avvio seguirebbe la lingua di Windows.
+        File.WriteAllText(Path.Combine(_data, "config.json"), """{ "Apps": [], "Devices": [], "Language": "it" }""");
         _tones["A"] = new(tone, "A", 18500);
         _tones["B"] = new(tone, "B", 19500);
         _tones["C"] = new(tone, "C", 17500, "--mode wasapi --sessions 2");
@@ -48,6 +50,7 @@ internal sealed class EndToEnd(string exe, string tone, CoreAudioBackend audio, 
             Section("Uscita che sparisce durante l'uso"); Vanish();
             Section("Una sola uscita"); Single(other);
             Section("Solo tastiera"); KeyboardOnly();
+            Section("Lingua"); Language();
             Section("Uscita dal menu, persistenza, avvio nell'area di notifica"); Persistence(other);
             Section("Avvia con Windows"); StartWithWindows();
         }
@@ -274,6 +277,22 @@ internal sealed class EndToEnd(string exe, string tone, CoreAudioBackend audio, 
         Thread.Sleep(900);
         check("Frecce sul volume: 50 → " + Value("A"), Value("A") == 52);
         Volume("A", 100);
+    }
+
+    private void Language()
+    {
+        Activate();
+        Open("Impostazioni");
+        Press(Find("English"));
+        var back = Wait(() => Find("Back to apps"), 6000);
+        int windows() => AutomationElement.RootElement.FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ProcessIdProperty, _app.Id)).Cast<AutomationElement>().Count(e => Name(e) == "JSound Manager");
+        check("English: la finestra si ricrea con le Impostazioni aperte", back is not null && Find("Settings") is not null && Find("Add an app") is not null && Find("Impostazioni") is null && windows() == 1);
+        check("English: righe e comandi tradotti", Find("Volume of Prova A") is not null && Find("Shortcuts for Prova A") is not null && Find("Start with Windows") is not null);
+        Thread.Sleep(600);
+        check("La scelta è salvata", File.ReadAllText(Path.Combine(_data, "config.json")).Contains("\"Language\": \"en\""));
+        Press(Find("Italiano"));
+        check("Di nuovo in italiano", Wait(() => Find("Torna alle app"), 6000) is not null && Find("Volume di Prova A") is not null && windows() == 1);
+        Back();
     }
 
     private void Persistence(OtherWindow other)

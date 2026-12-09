@@ -247,7 +247,8 @@ public sealed class Mixer(IAudioBackend audio, IAppRouter router, IProcesses pro
     }
 
     private string? Blocked(Track t) => router.Unavailable ?? (t.Shared
-        ? "L'audio di quest'app passa da WebView2, che Windows tratta come un solo programma: cambiare uscita sposterebbe anche altre app" : null);
+        ? L.T("L'audio di quest'app passa da WebView2, che Windows tratta come un solo programma: cambiare uscita sposterebbe anche altre app",
+            "This app's audio goes through WebView2, which Windows treats as a single program: changing its output would move other apps too") : null);
 
     // ---- Comandi ----------------------------------------------------------------------
 
@@ -256,7 +257,7 @@ public sealed class Mixer(IAudioBackend audio, IAppRouter router, IProcesses pro
         if (!Ready(id, HotkeyAction.Mute, false, out var a, out var t)) return;
         volume = Math.Clamp(volume, 0, 1);
         if (Apply(t, volume, null)) store.Update(s => s.With(id, x => x with { Volume = volume }));
-        else Notify(a, NoticeKind.Problem, "Windows non ha cambiato il volume", false, HotkeyAction.Mute);
+        else Notify(a, NoticeKind.Problem, L.T("Windows non ha cambiato il volume", "Windows did not change the volume"), false, HotkeyAction.Mute);
     }
 
     /// <summary>Cambia solo il muto: il volume impostato resta quello di prima.</summary>
@@ -265,9 +266,9 @@ public sealed class Mixer(IAudioBackend audio, IAppRouter router, IProcesses pro
         if (!Ready(id, HotkeyAction.Mute, fromHotkey, out var a, out var t)) return;
         var relevant = t.Sessions.Exists(s => s.Playing) ? t.Sessions.FindAll(s => s.Playing) : t.Sessions;
         bool mute = !relevant.All(s => s.Muted);
-        if (!Apply(t, null, mute)) { Notify(a, NoticeKind.Problem, "Windows non ha cambiato lo stato dell'audio", fromHotkey, HotkeyAction.Mute); return; }
+        if (!Apply(t, null, mute)) { Notify(a, NoticeKind.Problem, L.T("Windows non ha cambiato lo stato dell'audio", "Windows did not change the audio state"), fromHotkey, HotkeyAction.Mute); return; }
         store.Update(s => s.With(id, x => x with { Muted = mute }));
-        Notify(a, NoticeKind.Done, mute ? "Audio disattivato" : $"Audio attivo, volume {relevant[0].Volume * 100:0}%", fromHotkey, HotkeyAction.Mute);
+        Notify(a, NoticeKind.Done, mute ? L.T("Audio disattivato", "Muted") : L.T("Audio attivo, volume ", "Unmuted, volume ") + $"{relevant[0].Volume * 100:0}%", fromHotkey, HotkeyAction.Mute);
     }
 
     /// <summary>Applica a tutte le sessioni dell'app, poi rilegge: vale solo ciò che Windows conferma.</summary>
@@ -289,13 +290,13 @@ public sealed class Mixer(IAudioBackend audio, IAppRouter router, IProcesses pro
         var outputs = Outputs();
         if (outputs.Find(o => o.Id == deviceId) is not { Available: true } target)
         {
-            Notify(a, NoticeKind.Problem, $"{outputs.Find(o => o.Id == deviceId)?.Name ?? "L'uscita scelta"} non è collegata", fromHotkey, HotkeyAction.Output);
+            Notify(a, NoticeKind.Problem, (outputs.Find(o => o.Id == deviceId)?.Name is { } gone ? gone + L.T(" non è collegata", " is not connected") : L.T("L'uscita scelta non è collegata", "The chosen output is not connected")), fromHotkey, HotkeyAction.Output);
             return;
         }
         try
         {
             foreach (int pid in t.Running) router.Assign(pid, target.Id);
-            if (AssignedTo(t) != target.Id) throw new RoutingException("Windows non ha registrato il cambio di uscita");
+            if (AssignedTo(t) != target.Id) throw new RoutingException(L.T("Windows non ha registrato il cambio di uscita", "Windows did not record the output change"));
         }
         catch (RoutingException ex) { t.Pending = null; Notify(a, NoticeKind.Problem, ex.Message, fromHotkey, HotkeyAction.Output); return; }
         store.Update(s => s.With(id, x => x with { Output = target.Id }));
@@ -314,7 +315,7 @@ public sealed class Mixer(IAudioBackend audio, IAppRouter router, IProcesses pro
         int at = outputs.FindIndex(o => o.Id == from);
         for (int i = 1; i <= outputs.Count; i++)
             if (outputs[(at + i + outputs.Count) % outputs.Count] is { Enabled: true, Available: true } next && next.Id != from) { Route(id, next.Id, fromHotkey); return; }
-        Notify(a, NoticeKind.Problem, "Nessun'altra uscita disponibile", fromHotkey, HotkeyAction.Output);
+        Notify(a, NoticeKind.Problem, L.T("Nessun'altra uscita disponibile", "No other output available"), fromHotkey, HotkeyAction.Output);
     }
 
     /// <summary>Toglie l'uscita propria: l'app torna a seguire la predefinita di Windows.</summary>
@@ -325,31 +326,31 @@ public sealed class Mixer(IAudioBackend audio, IAppRouter router, IProcesses pro
         try
         {
             foreach (int pid in t.Running) router.Assign(pid, null);
-            if (AssignedTo(t) is not null) throw new RoutingException("Windows non ha tolto l'uscita assegnata");
+            if (AssignedTo(t) is not null) throw new RoutingException(L.T("Windows non ha tolto l'uscita assegnata", "Windows did not remove the assigned output"));
         }
         catch (RoutingException ex) { Notify(a, NoticeKind.Problem, ex.Message, false, HotkeyAction.Output); return; }
         t.Pending = null;
         store.Update(s => s.With(id, x => x with { Output = null }));
-        Notify(a, NoticeKind.Done, "Segue l'uscita predefinita di Windows", false, HotkeyAction.Output);
+        Notify(a, NoticeKind.Done, L.T("Segue l'uscita predefinita di Windows", "Follows the Windows default output"), false, HotkeyAction.Output);
     }
 
     /// <summary>Confronta il cambio richiesto con le sessioni reali.</summary>
     private void Verify(AppEntry a, Track t, List<OutputView> outputs)
     {
         if (t.Pending is not { } p) return;
-        string Name(string id) => outputs.Find(o => o.Id == id)?.Name ?? "un'altra uscita";
+        string Name(string id) => outputs.Find(o => o.Id == id)?.Name ?? L.T("un'altra uscita", "another output");
         var playing = t.Sessions.FindAll(s => s.Playing);
         long elapsed = _clock() - p.Since;
         void End(NoticeKind kind, string text) { t.Pending = null; Notify(a, kind, text, p.FromHotkey, HotkeyAction.Output); }
 
-        if (outputs.Find(o => o.Id == p.Target) is not { Available: true }) End(NoticeKind.Problem, $"{Name(p.Target)} si è scollegata durante il cambio");
-        else if (t.Sessions.Count == 0 && t.Running.Count == 0) End(NoticeKind.Problem, "Si è chiusa durante il cambio");
+        if (outputs.Find(o => o.Id == p.Target) is not { Available: true }) End(NoticeKind.Problem, Name(p.Target) + L.T(" si è scollegata durante il cambio", " was disconnected during the switch"));
+        else if (t.Sessions.Count == 0 && t.Running.Count == 0) End(NoticeKind.Problem, L.T("Si è chiusa durante il cambio", "It closed during the switch"));
         else if (playing.Count > 0 && playing.All(s => s.DeviceId == p.Target)) End(NoticeKind.Done, Name(p.Target));
-        else if (playing.Count == 0 && elapsed >= (p.WasPlaying ? VerifyMs : SettleMs)) End(NoticeKind.Waiting, $"Dal prossimo suono: {Name(p.Target)}");
+        else if (playing.Count == 0 && elapsed >= (p.WasPlaying ? VerifyMs : SettleMs)) End(NoticeKind.Waiting, L.T("Dal prossimo suono: ", "From the next sound: ") + Name(p.Target));
         else if (elapsed >= VerifyMs)
         {
-            var stays = string.Join(" e ", playing.Where(s => s.DeviceId != p.Target).Select(s => Name(s.DeviceId)).Distinct());
-            End(NoticeKind.Waiting, (playing.Exists(s => s.DeviceId == p.Target) ? "Una parte dell'audio resta su " : "L'audio in corso resta su ") + stays);
+            var stays = L.Join(playing.Where(s => s.DeviceId != p.Target).Select(s => Name(s.DeviceId)).Distinct());
+            End(NoticeKind.Waiting, (playing.Exists(s => s.DeviceId == p.Target) ? L.T("Una parte dell'audio resta su ", "Part of the audio stays on ") : L.T("L'audio in corso resta su ", "The current audio stays on ")) + stays);
         }
     }
 
@@ -373,7 +374,7 @@ public sealed class Mixer(IAudioBackend audio, IAppRouter router, IProcesses pro
         return t.Sessions.Count > 0;
     }
 
-    private static string Absent(Track t) => t.Running.Count == 0 ? "È chiusa" : "È aperta, ma non ha ancora riprodotto audio";
+    private static string Absent(Track t) => t.Running.Count == 0 ? L.T("È chiusa", "It is closed") : L.T("È aperta, ma non ha ancora riprodotto audio", "It is open, but has not played audio yet");
 
     private void Notify(AppEntry a, NoticeKind kind, string text, bool fromHotkey, HotkeyAction about) => Notified?.Invoke(new(a.Id, kind, text, fromHotkey, about));
 }

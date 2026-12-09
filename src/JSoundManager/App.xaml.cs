@@ -21,6 +21,7 @@ public partial class App : Application
     private TrayIcon? _tray;
     private Feedback? _feedback;
     private MainWindow? _window;
+    private Hotkeys? _hotkeys;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -44,18 +45,27 @@ public partial class App : Application
         try { _store = new(folder); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            MessageBox.Show("Impossibile leggere le preferenze in " + folder + "\n\n" + ex.Message, "JSound Manager", MessageBoxButton.OK, MessageBoxImage.Error);
+            L.En = L.FromWindows() == L.English;
+            MessageBox.Show(L.T("Impossibile leggere le preferenze in ", "Could not read the preferences in ") + folder + "\n\n" + ex.Message, "JSound Manager", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown();
             return;
         }
         if (!isolated) Core.Startup.Repair();
+        // Al primo avvio vale la lingua di Windows. Chi aveva già una versione precedente resta in italiano finché non sceglie.
+        if (_store.Current.Language is not (L.Italian or L.English))
+        {
+            var start = _store.Fresh ? L.FromWindows() : L.Italian;
+            _store.Update(s => s with { Language = start });
+        }
+        L.En = _store.Current.Language == L.English;
 
         _mixer = new(_store);
         _tray = new();
         var hotkeys = new Hotkeys(_store, _tray);
         _tray.HotkeyPressed += hotkeys.OnPressed;
         hotkeys.Pressed += (app, action) => _mixer.Post(m => { if (action == HotkeyAction.Mute) m.ToggleMute(app, true); else m.Cycle(app, true); });
-        _window = new(_store, _mixer, hotkeys);
+        _hotkeys = hotkeys;
+        _window = Build();
         _tray.Open += Open;
         _tray.Menu += ShowMenu;
         _mixer.Updated += s => Dispatcher.BeginInvoke(() => _window.Update(s));
@@ -63,9 +73,34 @@ public partial class App : Application
         _mixer.Notified += n => Dispatcher.BeginInvoke(() => Tell(n));
         hotkeys.Resume();
         _mixer.Start();
-        _window.IsVisibleChanged += (_, _) => { if (!_window.IsVisible) ExplainTray(); };
         if (!tray) Open();
-        else if (hotkeys.AnyProblem) _tray.Notify("Scorciatoia non disponibile", "Un altro programma usa una delle tue combinazioni. Apri JSound Manager per vedere quale.");
+        else if (hotkeys.AnyProblem) _tray.Notify(L.T("Scorciatoia non disponibile", "Shortcut unavailable"), L.T("Un altro programma usa una delle tue combinazioni. Apri JSound Manager per vedere quale.", "Another program is using one of your key combinations. Open JSound Manager to see which one."));
+    }
+
+    private MainWindow Build()
+    {
+        var w = new MainWindow(_store!, _mixer!, _hotkeys!);
+        w.IsVisibleChanged += (_, _) => { if (!w.IsVisible && w == _window) ExplainTray(); };
+        w.LanguageChosen += Relabel;
+        return w;
+    }
+
+    /// <summary>Cambia lingua senza riavviare: la finestra viene ricreata dov'era, con le Impostazioni aperte.</summary>
+    private void Relabel(string code)
+    {
+        _store!.Update(s => s with { Language = code });
+        L.En = code == L.English;
+        var old = _window!;
+        var place = (old.Left, old.Top, old.Width, old.Height, old.WindowState);
+        old.Leaving = true;
+        old.Close(); // prima di mostrare la nuova: chiudendosi segnala che nessuna finestra è visibile
+        _window = Build();
+        (_window.WindowStartupLocation, _window.Left, _window.Top, _window.Width, _window.Height) = (WindowStartupLocation.Manual, place.Left, place.Top, place.Width, place.Height);
+        _window.Show();
+        if (place.WindowState == WindowState.Maximized) _window.WindowState = WindowState.Maximized;
+        _window.Activate();
+        _mixer!.Refresh();
+        _window.OpenSettings();
     }
 
     private void Open()
@@ -88,14 +123,14 @@ public partial class App : Application
     {
         if (_window!.Leaving || _store!.Current.TrayExplained) return;
         _store.Update(s => s with { TrayExplained = true });
-        _tray!.Notify("JSound Manager resta attivo", "Le scorciatoie continuano a funzionare. Per uscire usa il menu di questa icona.");
+        _tray!.Notify(L.T("JSound Manager resta attivo", "JSound Manager is still running"), L.T("Le scorciatoie continuano a funzionare. Per uscire usa il menu di questa icona.", "Your shortcuts keep working. To quit, use this icon's menu."));
     }
 
     private void ShowMenu()
     {
-        var open = new MenuItem { Header = "Apri JSound Manager", FontWeight = FontWeights.Medium };
+        var open = new MenuItem { Header = L.T("Apri JSound Manager", "Open JSound Manager"), FontWeight = FontWeights.Medium };
         open.Click += (_, _) => Open();
-        var exit = new MenuItem { Header = "Esci" };
+        var exit = new MenuItem { Header = L.T("Esci", "Exit") };
         exit.Click += (_, _) => Quit();
         var menu = new ContextMenu { Placement = PlacementMode.MousePoint, Items = { open, exit } };
         _tray!.Foreground();

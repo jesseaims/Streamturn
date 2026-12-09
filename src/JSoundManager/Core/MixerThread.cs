@@ -42,7 +42,7 @@ public sealed class MixerThread : IDisposable
     {
         CoreAudioBackend audio;
         try { audio = new(); }
-        catch (Exception ex) { Failed?.Invoke("Il servizio audio di Windows non risponde: " + ex.Message); return; }
+        catch (Exception ex) { Failed?.Invoke(L.T("Il servizio audio di Windows non risponde: ", "The Windows audio service is not responding: ") + ex.Message); return; }
         using var _ = audio;
         audio.DevicesChanged += Refresh;
         var mixer = new Mixer(audio, new PolicyConfigRouter(), new Processes(), _store);
@@ -61,7 +61,7 @@ public sealed class MixerThread : IDisposable
             catch (Exception ex)
             {
                 // Per esempio il servizio Audio riavviato: si segnala una volta e si riprova.
-                if (failure != ex.Message) Failed?.Invoke("Errore audio: " + (failure = ex.Message));
+                if (failure != ex.Message) Failed?.Invoke(L.T("Errore audio: ", "Audio error: ") + (failure = ex.Message));
                 Thread.Sleep(1000);
             }
         }

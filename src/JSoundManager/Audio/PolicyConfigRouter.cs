@@ -1,5 +1,7 @@
 using System.Runtime.InteropServices;
 
+using JSoundManager.Core;
+
 namespace JSoundManager.Audio;
 
 /// <summary>
@@ -21,7 +23,9 @@ public sealed unsafe class PolicyConfigRouter : IAppRouter
     private const string Prefix = @"\\?\SWD#MMDEVAPI#", Suffix = "#{e6327cad-dcec-4949-ae8a-991e976a79d2}";
 
     private readonly nint _factory;
-    public string? Unavailable { get; }
+    /// <summary>Si traduce quando lo si legge: la lingua può cambiare dopo l'avvio.</summary>
+    public string? Unavailable => _missing is { } code ? L.T("Questa versione di Windows non permette di cambiare uscita alle singole app", "This version of Windows does not allow changing the output of individual apps") + code : null;
+    private string? _missing;
 
     public PolicyConfigRouter()
     {
@@ -38,11 +42,11 @@ public sealed unsafe class PolicyConfigRouter : IAppRouter
                 if (hr >= 0 && _factory != 0) return;
             }
             _factory = 0;
-            Unavailable = $"Questa versione di Windows non permette di cambiare uscita alle singole app (0x{hr:X8})";
+            _missing = $" (0x{hr:X8})";
         }
         catch (Exception ex) when (ex is EntryPointNotFoundException or DllNotFoundException or COMException)
         {
-            Unavailable = "Questa versione di Windows non permette di cambiare uscita alle singole app";
+            _missing = "";
         }
         finally { if (text != 0) WindowsDeleteString(text); }
     }
@@ -54,12 +58,12 @@ public sealed unsafe class PolicyConfigRouter : IAppRouter
         if (deviceId is not null)
         {
             var full = Prefix + deviceId + Suffix;
-            Check(WindowsCreateString(full, full.Length, out text), "Windows non ha accettato il dispositivo");
+            Check(WindowsCreateString(full, full.Length, out text), L.T("Windows non ha accettato il dispositivo", "Windows did not accept the device"));
         }
         try
         {
             var set = (delegate* unmanaged[Stdcall]<nint, uint, int, int, nint, int>)(*(void***)_factory)[SetSlot];
-            foreach (int role in Roles) Check(set(_factory, (uint)pid, Render, role, text), "Windows ha rifiutato il cambio di uscita");
+            foreach (int role in Roles) Check(set(_factory, (uint)pid, Render, role, text), L.T("Windows ha rifiutato il cambio di uscita", "Windows refused the output change"));
         }
         finally { if (text != 0) WindowsDeleteString(text); }
     }
@@ -69,7 +73,7 @@ public sealed unsafe class PolicyConfigRouter : IAppRouter
         Ready();
         nint text = 0;
         var get = (delegate* unmanaged[Stdcall]<nint, uint, int, int, nint*, int>)(*(void***)_factory)[GetSlot];
-        Check(get(_factory, (uint)pid, Render, 1, &text), "Windows non comunica l'uscita assegnata all'app");
+        Check(get(_factory, (uint)pid, Render, 1, &text), L.T("Windows non comunica l'uscita assegnata all'app", "Windows does not report the output assigned to the app"));
         if (text == 0) return null;
         try
         {
